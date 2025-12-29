@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --color-neon-green: #0f0;
+  --color-hacker-black: #000;
+  --color-hacker-dark: #222;
+  --color-hacker-input: #333;
+  --font-quicksand: 'Quicksand', sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-hacker-black);
+    color: var(--color-neon-green);
+    font-family: var(--font-quicksand);
+  }
+}
+
+/* Custom Animation for the background */
+@keyframes animate {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+.hacker-bg-animate {
+  animation: animate 5s linear infinite;
+}
+
+/* Input Auto-fill fix for dark theme */
+input:-webkit-autofill,
+input:-webkit-autofill:hover, 
+input:-webkit-autofill:focus, 
+input:-webkit-autofill:active{
+    -webkit-box-shadow: 0 0 0 30px #333 inset !important;
+    -webkit-text-fill-color: white !important;
+    transition: background-color 5000s ease-in-out 0s;
+}

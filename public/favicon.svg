@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Folder Back -->
+  <path d="M64 96h112l48 48h224c17.7 0 32 14.3 32 32v240c0 17.7-14.3 32-32 32H64c-17.7 0-32-14.3-32-32V128c0-17.7 14.3-32 32-32z" fill="#7c3aed"/>
+  
+  <!-- Yellow Document/Accent -->
+  <path d="M64 192h384v192H64z" fill="#fbbf24"/>
+  
+  <!-- Folder Front (Overlapping) -->
+  <path d="M64 416c-17.7 0-32-14.3-32-32V256l44.6-22.3c6.9-3.4 15.1-2.9 21.6 1.4L160 272h288l32 32v112c0 17.7-14.3 32-32 32H64z" fill="#8b5cf6"/>
+  
+  <!-- User/Person Icon -->
+  <circle cx="256" cy="272" r="48" fill="white"/>
+  <path d="M256 336c-44.2 0-80 26.9-80 60v20h160v-20c0-33.1-35.8-60-80-60z" fill="white"/>
+</svg>
