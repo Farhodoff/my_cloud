@@ -8,17 +8,21 @@ export default function AdminUsers() {
     const navigate = useNavigate()
     const [users, setUsers] = useState([])
     const [loading, setLoading] = useState(true)
+    const [selectedUser, setSelectedUser] = useState(null)
+    const [userDetails, setUserDetails] = useState(null)
+    const [loadingDetails, setLoadingDetails] = useState(false)
     const [searchTerm, setSearchTerm] = useState('')
 
-    useEffect(() => {
-        const checkAdmin = async () => {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user || user.email !== 'fsoyilov@gmail.com') {
-                navigate('/')
-                return
-            }
-            fetchUsers()
+    const checkAdmin = async () => {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user || user.email !== 'fsoyilov@gmail.com') {
+            navigate('/')
+            return
         }
+        fetchUsers()
+    }
+
+    useEffect(() => {
         checkAdmin()
     }, [])
 
@@ -26,8 +30,10 @@ export default function AdminUsers() {
         try {
             const { data, error } = await supabase
                 .from('profiles')
-                .select('*')
+                .select('id, email, role, created_at, avatar_url')
                 .order('created_at', { ascending: false })
+
+            console.log('Fetched Users:', data) // Debugging
 
             if (error) throw error
             setUsers(data)
@@ -38,6 +44,43 @@ export default function AdminUsers() {
             setLoading(false)
         }
     }
+
+    const handleViewDetails = async (user) => {
+        setSelectedUser(user)
+        setLoadingDetails(true)
+        try {
+            // Fetch stats
+            const { data: files, error: filesError } = await supabase
+                .from('files')
+                .select('*')
+                .eq('user_id', user.id)
+
+            if (filesError) throw filesError
+
+            const { data: categories, error: catsError } = await supabase
+                .from('categories')
+                .select('*')
+                .eq('user_id', user.id)
+
+            if (catsError) throw catsError
+
+            const totalSize = files.reduce((acc, file) => acc + (file.file_size || 0), 0)
+
+            setUserDetails({
+                fileCount: files.length,
+                totalSize,
+                categoryCount: categories.length,
+                categories,
+                files
+            })
+        } catch (error) {
+            console.error('Error fetching details:', error)
+            alert('Error fetching user details. Ensure you ran the latest SQL script!')
+        } finally {
+            setLoadingDetails(false)
+        }
+    }
+
 
     const filteredUsers = users.filter(user =>
         user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -56,7 +99,7 @@ export default function AdminUsers() {
         <div className="relative min-h-screen flex flex-col font-mono text-white bg-black">
             <HackerBackground />
 
-            {/* Navbar */}
+            {/* ... Navbar ... */}
             <nav className="bg-[#111]/90 backdrop-blur-md border-b border-[#333] h-16 sticky top-0 z-50">
                 <div className="max-w-7xl mx-auto px-4 h-full flex justify-between items-center">
                     <div className="flex items-center gap-4">
@@ -75,6 +118,7 @@ export default function AdminUsers() {
             </nav>
 
             <main className="relative z-10 max-w-7xl mx-auto w-full px-4 py-8">
+                {/* ... Main Content ... */}
                 <div className="bg-[#111]/80 backdrop-blur-xl border border-[#333] rounded-lg overflow-hidden shadow-[0_0_20px_rgba(255,0,0,0.1)]">
 
                     {/* Header & Search */}
@@ -125,8 +169,8 @@ export default function AdminUsers() {
                                         </td>
                                         <td className="p-4">
                                             <span className={`px-2 py-1 rounded text-xs border ${user.role === 'admin'
-                                                    ? 'bg-[#0f0]/10 text-[#0f0] border-[#0f0]/30'
-                                                    : 'bg-[#333] text-[#aaa] border-[#444]'
+                                                ? 'bg-[#0f0]/10 text-[#0f0] border-[#0f0]/30'
+                                                : 'bg-[#333] text-[#aaa] border-[#444]'
                                                 }`}>
                                                 {user.role || 'user'}
                                             </span>
@@ -135,7 +179,10 @@ export default function AdminUsers() {
                                             {new Date(user.created_at).toLocaleDateString()}
                                         </td>
                                         <td className="p-4 text-right">
-                                            <button className="text-[#666] hover:text-white px-3 py-1 text-xs border border-[#333] rounded hover:border-[#666] transition">
+                                            <button
+                                                onClick={() => handleViewDetails(user)}
+                                                className="text-[#0f0] hover:bg-[#0f0]/10 px-3 py-1 text-xs border border-[#0f0]/30 rounded hover:border-[#0f0] transition uppercase font-bold tracking-wider"
+                                            >
                                                 DETAILS
                                             </button>
                                         </td>
@@ -144,14 +191,90 @@ export default function AdminUsers() {
                             </tbody>
                         </table>
                     </div>
-
-                    {filteredUsers.length === 0 && (
-                        <div className="p-8 text-center text-[#444]">
-                            No users found matching "{searchTerm}"
-                        </div>
-                    )}
                 </div>
             </main>
+
+            {/* User Details Modal */}
+            {selectedUser && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+                    <div className="bg-[#111] border border-[#333] rounded-lg w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col shadow-[0_0_50px_rgba(0,0,0,0.8)]">
+
+                        <div className="p-6 border-b border-[#333] flex justify-between items-start">
+                            <div className="flex gap-4 items-center">
+                                <div className="h-16 w-16 rounded-full border border-[#333] bg-[#000] overflow-hidden flex-shrink-0">
+                                    {selectedUser.avatar_url ? (
+                                        <img src={selectedUser.avatar_url} alt="Profile" className="h-full w-full object-cover" />
+                                    ) : (
+                                        <div className="h-full w-full flex items-center justify-center bg-[#222]">
+                                            <span className="text-[#0f0] font-bold text-2xl">{selectedUser.email[0]?.toUpperCase()}</span>
+                                        </div>
+                                    )}
+                                </div>
+                                <div>
+                                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                                        <User className="h-5 w-5 text-[#0f0]" />
+                                        USER_PROFILE: <span className="text-[#0f0]">{selectedUser.email}</span>
+                                    </h2>
+                                    <p className="text-[#666] text-xs font-mono mt-1">ID: {selectedUser.id}</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setSelectedUser(null)}
+                                className="text-[#666] hover:text-white"
+                            >
+                                [CLOSE]
+                            </button>
+                        </div>
+
+                        <div className="p-6 overflow-y-auto custom-scrollbar">
+                            {loadingDetails ? (
+                                <div className="flex justify-center py-10">
+                                    <Loader2 className="animate-spin h-8 w-8 text-[#0f0]" />
+                                </div>
+                            ) : userDetails ? (
+                                <div className="space-y-6">
+                                    {/* Stats Grid */}
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <div className="bg-[#222] p-4 rounded border border-[#333]">
+                                            <div className="text-[#aaa] text-xs uppercase tracking-widest mb-1">Total Files</div>
+                                            <div className="text-2xl font-bold text-white">{userDetails.fileCount}</div>
+                                        </div>
+                                        <div className="bg-[#222] p-4 rounded border border-[#333]">
+                                            <div className="text-[#aaa] text-xs uppercase tracking-widest mb-1">Storage Used</div>
+                                            <div className="text-2xl font-bold text-[#0f0]">{(userDetails.totalSize / 1024 / 1024).toFixed(2)} MB</div>
+                                        </div>
+                                        <div className="bg-[#222] p-4 rounded border border-[#333]">
+                                            <div className="text-[#aaa] text-xs uppercase tracking-widest mb-1">Categories</div>
+                                            <div className="text-2xl font-bold text-white">{userDetails.categoryCount}</div>
+                                        </div>
+                                    </div>
+
+                                    {/* Categories List */}
+                                    <div>
+                                        <h3 className="text-sm font-bold text-white uppercase tracking-widest border-b border-[#333] pb-2 mb-3">
+                                            System Categories
+                                        </h3>
+                                        {userDetails.categories.length > 0 ? (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                {userDetails.categories.map(cat => (
+                                                    <div key={cat.id} className="flex justify-between items-center p-2 bg-[#1a1a1a] rounded border border-[#333]">
+                                                        <span className="text-[#aaa] text-sm">{cat.name}</span>
+                                                        <span className="text-[#666] text-xs font-mono">
+                                                            {userDetails.files.filter(f => f.category_id === cat.id).length} files
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="text-[#444] text-sm italic">No categories created.</p>
+                                        )}
+                                    </div>
+                                </div>
+                            ) : null}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     )
 }

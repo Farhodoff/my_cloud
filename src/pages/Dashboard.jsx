@@ -4,6 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut, FolderPlus, Folder, Loader2, Upload, FileText, Download, Trash2 } from 'lucide-react'
 import HackerBackground from '../components/HackerBackground'
 
+import SettingsModal from '../components/SettingsModal'
+import ExcelPreviewModal from '../components/ExcelPreviewModal'
+
 export default function Dashboard() {
     const navigate = useNavigate()
     const [categories, setCategories] = useState([])
@@ -18,6 +21,12 @@ export default function Dashboard() {
     const [storageLimit, setStorageLimit] = useState(5 * 1024 * 1024)
     const [userEmail, setUserEmail] = useState('')
     const [userId, setUserId] = useState(null)
+    const [userProfile, setUserProfile] = useState(null)
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+    // Excel Preview State
+    const [previewFile, setPreviewFile] = useState(null)
+    const [fileUrlForPreview, setFileUrlForPreview] = useState(null)
+
     const fileInputRef = useRef(null)
 
     useEffect(() => {
@@ -42,15 +51,29 @@ export default function Dashboard() {
             if (user) {
                 setUserId(user.id)
                 setUserEmail(user.email)
+                setUserProfile(user) // Default to auth user, will merge with profile
 
                 // Super User Check
                 if (user.email === 'fsoyilov@gmail.com') {
                     setStorageLimit(null) // Unlimited
                 }
 
+                // Fetch Profile (Avatar)
+                const { data: profile } = await supabase
+                    .from('profiles')
+                    .select('*')
+                    .eq('id', user.id)
+                    .single()
+
+                if (profile) {
+                    setUserProfile({ ...user, ...profile })
+                }
+
+                // [CRITICAL FIX] Added .eq('user_id', user.id) to prevent seeing others' folders
                 const { data, error } = await supabase
                     .from('categories')
                     .select('*')
+                    .eq('user_id', user.id)
                     .order('created_at', { ascending: true })
 
                 if (error) throw error
@@ -116,7 +139,7 @@ export default function Dashboard() {
             setSelectedCategory(data[0])
         } catch (error) {
             console.error('Error creating category:', error)
-            alert('Error creating category')
+            alert('Error creating category: ' + error.message)
         } finally {
             setIsCreatingCategory(false)
         }
@@ -167,6 +190,27 @@ export default function Dashboard() {
             setIsUploading(false)
             if (fileInputRef.current) fileInputRef.current.value = ''
         }
+    }
+
+    const handlePreview = async (file) => {
+        try {
+            // Get a signed URL valid for 1 hour to read the file
+            const { data, error } = await supabase.storage
+                .from('files')
+                .createSignedUrl(file.file_url, 3600)
+
+            if (error) throw error
+
+            setFileUrlForPreview(data.signedUrl)
+            setPreviewFile(file)
+        } catch (error) {
+            console.error('Preview error:', error)
+            alert('Could not prepare file for preview.')
+        }
+    }
+
+    const isExcelFile = (fileName) => {
+        return /\.(xlsx|xls|csv)$/i.test(fileName)
     }
 
     const handleDownload = async (file) => {
@@ -271,13 +315,34 @@ export default function Dashboard() {
                         <img src="/logo-icon.png" alt="My Cloud" className="h-10 w-10 filter brightness-125 drop-shadow-[0_0_5px_#0f0]" />
                         <span className="text-xl font-bold text-[#0f0] tracking-wider uppercase drop-shadow-[0_0_5px_rgba(0,255,0,0.5)]">My Cloud</span>
                     </div>
-                    <button
-                        onClick={handleLogout}
-                        className="inline-flex items-center px-3 py-2 border border-[#0f0] text-sm font-medium rounded text-[#0f0] bg-black hover:bg-[#0f0] hover:text-black transition-all duration-300"
-                    >
-                        <LogOut className="h-4 w-4 mr-2" />
-                        Sign out
-                    </button>
+                    <div className="flex items-center gap-4">
+                        <div
+                            className="flex items-center gap-2 cursor-pointer group"
+                            onClick={() => setIsSettingsOpen(true)}
+                        >
+                            <div className="text-right hidden sm:block">
+                                <div className="text-xs text-[#666] uppercase tracking-wider">Identity</div>
+                                <div className="text-sm font-bold text-white group-hover:text-[#0f0] transition-colors">{userEmail.split('@')[0]}</div>
+                            </div>
+                            <div className="h-10 w-10 rounded-full border border-[#333] bg-[#000] overflow-hidden group-hover:border-[#0f0] transition-colors">
+                                {userProfile?.avatar_url ? (
+                                    <img src={userProfile.avatar_url} alt="Profile" className="h-full w-full object-cover" />
+                                ) : (
+                                    <div className="h-full w-full flex items-center justify-center bg-[#222]">
+                                        <span className="text-[#0f0] font-bold text-lg">{userEmail[0]?.toUpperCase()}</span>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <button
+                            onClick={handleLogout}
+                            className="p-2 text-[#666] hover:text-red-500 transition-colors"
+                            title="Sign Out"
+                        >
+                            <LogOut className="h-5 w-5" />
+                        </button>
+                    </div>
                 </div>
             </nav>
 
@@ -430,6 +495,15 @@ export default function Dashboard() {
                                                         </p>
                                                     </div>
                                                     <div className="opacity-0 group-hover:opacity-100 transition-opacity flex flex-col gap-1">
+                                                        {isExcelFile(file.file_name) && (
+                                                            <button
+                                                                onClick={() => handlePreview(file)}
+                                                                className="p-1.5 text-[#aaa] hover:text-[#0f0] bg-[#222] rounded border border-[#444] hover:border-[#0f0]"
+                                                                title="Preview Excel"
+                                                            >
+                                                                <span className="text-xs">👁️</span>
+                                                            </button>
+                                                        )}
                                                         <button
                                                             onClick={() => handleDownload(file)}
                                                             className="p-1.5 text-[#aaa] hover:text-[#0f0] bg-[#222] rounded border border-[#444] hover:border-[#0f0]"
@@ -491,6 +565,20 @@ export default function Dashboard() {
                     background: #0f0; 
                 }
             `}</style>
+
+            <SettingsModal
+                isOpen={isSettingsOpen}
+                onClose={() => setIsSettingsOpen(false)}
+                user={userProfile}
+                onUpdateProfile={(updatedUser) => setUserProfile(updatedUser)}
+            />
+
+            <ExcelPreviewModal
+                isOpen={!!previewFile}
+                onClose={() => setPreviewFile(null)}
+                fileUrl={fileUrlForPreview}
+                fileName={previewFile?.file_name}
+            />
         </div >
     )
 }
